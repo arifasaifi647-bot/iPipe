@@ -1,0 +1,225 @@
+import Foundation
+import UIKit
+
+final class APIService {
+    static let shared = APIService()
+    private init() {}
+    
+    func sendImagePipeline(base64Image: String, config: ChainConfiguration, completion: @escaping (Result<String, Error>) -> Void) {
+        let urlString = config.apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: urlString) else {
+            completion(.failure(NSError(domain: "iPipeAPI", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid API URL"])))
+            return
+        }
+        
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 45.0
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        
+        let trimmedKey = config.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isGeminiNative = urlString.contains("generativelanguage.googleapis.com")
+        
+        if !trimmedKey.isEmpty {
+            if isGeminiNative {
+                request.setValue(trimmedKey, forHTTPHeaderField: "x-goog-api-key")
+            } else {
+                request.setValue("Bearer \(trimmedKey)", forHTTPHeaderField: "Authorization")
+            }
+        }
+        
+        if config.provider == .openrouter {
+            request.setValue("https://ipipe.local", forHTTPHeaderField: "HTTP-Referer")
+            request.setValue("iPipe iOS", forHTTPHeaderField: "X-Title")
+        }
+        
+        let customHKey = config.customHeaderKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let customHVal = config.customHeaderValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !customHKey.isEmpty && !customHVal.isEmpty {
+            request.setValue(customHVal, forHTTPHeaderField: customHKey)
+        }
+        
+        var payload: [String: Any] = [:]
+        
+        if isGeminiNative {
+            payload = [
+                "systemInstruction": [
+                    "parts": [
+                        ["text": config.systemPrompt]
+                    ]
+                ],
+                "contents": [
+                    [
+                        "parts": [
+                            ["text": config.imageUserPrompt],
+                            [
+                                "inline_data": [
+                                    "mime_type": "image/jpeg",
+                                    "data": base64Image
+                                ]
+                            ]
+                        ]
+                    ]
+                ],
+                "generationConfig": [
+                    "temperature": config.temperature,
+                    "maxOutputTokens": config.maxTokens,
+                    "topP": config.topP
+                ]
+            ]
+        } else {
+            payload = [
+                "model": config.modelName.trimmingCharacters(in: .whitespacesAndNewlines),
+                "temperature": config.temperature,
+                "max_tokens": config.maxTokens,
+                "top_p": config.topP,
+                "messages": [
+                    [
+                        "role": "system",
+                        "content": config.systemPrompt
+                    ],
+                    [
+                        "role": "user",
+                        "content": [
+                            [
+                                "type": "text",
+                                "text": config.imageUserPrompt
+                            ],
+                            [
+                                "type": "image_url",
+                                "image_url": [
+                                    "url": "data:image/jpeg;base64,\(base64Image)",
+                                    "detail": "high"
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        }
+        
+        if !config.customExtraJSON.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let extraData = config.customExtraJSON.data(using: .utf8),
+           let extraDict = try? JSONSerialization.jsonObject(with: extraData) as? [String: Any] {
+            for (k, v) in extraDict {
+                payload[k] = v
+            }
+        }
+        
+        do {
+            request.httpBody = try JSONSerialization.data(withJSONObject: payload, options: [])
+        } catch {
+            completion(.failure(error))
+            return
+        }
+        
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            if let error = error {
+                completion(.failure(error))
+                return
+            }
+            guard let data = data else {
+                completion(.failure(NSError(domain: "iPipeAPI", code: -2, userInfo: [NSLocalizedDescriptionKey: "Empty response from server"])))
+                return
+            }
+            
+            if let httpResponse = response as? HTTPURLResponse, !(200...299).contains(httpResponse.statusCode) {
+                let rawErr = String(data: data, encoding: .utf8) ?? "HTTP \(httpResponse.statusCode)"
+                completion(.failure(NSError(domain: "iPipeAPI", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: rawErr])))
+                return
+            }
+            
+            if let extracted = self.extractTextFromResponse(data: data) {
+                completion(.success(extracted))
+            } else {
+                let raw = String(data: data, encoding: .utf8) ?? "Unparseable response"
+                completion(.failure(NSError(domain: "iPipeAPI", code: -3, userInfo: [NSLocalizedDescriptionKey: raw])))
+            }
+        }.resume()
+    }
+    
+    func sendTestTextRequest(config: ChainConfiguration, completion: @escaping (Result<String, Error>) -> Void) {
+        let urlString = config.apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: urlString) else {
+            completion(.failure(NSError(domain: "iPipeAPI", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid API URL"])))
+            return
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30.0
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        
+        let trimmedKey = config.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isGeminiNative = urlString.contains("generativelanguage.googleapis.com")
+        if !trimmedKey.isEmpty {
+            if isGeminiNative {
+                request.setValue(trimmedKey, forHTTPHeaderField: "x-goog-api-key")
+            } else {
+                request.setValue("Bearer \(trimmedKey)", forHTTPHeaderField: "Authorization")
+            }
+        }
+        
+        if config.provider == .openrouter {
+            request.setValue("https://ipipe.local", forHTTPHeaderField: "HTTP-Referer")
+            request.setValue("iPipe iOS", forHTTPHeaderField: "X-Title")
+        }
+        
+        let customHKey = config.customHeaderKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let customHVal = config.customHeaderValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !customHKey.isEmpty && !customHVal.isEmpty {
+            request.setValue(customHVal, forHTTPHeaderField: customHKey)
+        }
+        
+        let payload: [String: Any]
+        if isGeminiNative {
+            payload = [
+                "contents": [["parts": [["text": config.textOnlyPrompt]]]]
+            ]
+        } else {
+            payload = [
+                "model": config.modelName,
+                "messages": [
+                    ["role": "system", "content": config.systemPrompt],
+                    ["role": "user", "content": config.textOnlyPrompt]
+                ]
+            ]
+        }
+        
+        request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        URLSession.shared.dataTask(with: request) { data, _, error in
+            if let error = error {
+                completion(.failure(error))
+                return
+            }
+            guard let data = data, let text = self.extractTextFromResponse(data: data) else {
+                let raw = data.flatMap { String(data: $0, encoding: .utf8) } ?? "No response"
+                completion(.failure(NSError(domain: "iPipeAPI", code: -4, userInfo: [NSLocalizedDescriptionKey: raw])))
+                return
+            }
+            completion(.success(text))
+        }.resume()
+    }
+    
+    private func extractTextFromResponse(data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return String(data: data, encoding: .utf8)
+        }
+        if let choices = json["choices"] as? [[String: Any]],
+           let first = choices.first,
+           let message = first["message"] as? [String: Any],
+           let content = message["content"] as? String {
+            return content
+        }
+        if let candidates = json["candidates"] as? [[String: Any]],
+           let first = candidates.first,
+           let content = first["content"] as? [String: Any],
+           let parts = content["parts"] as? [[String: Any]],
+           let text = parts.first?["text"] as? String {
+            return text
+        }
+        if let answer = json["answer"] as? String {
+            return answer
+        }
+        return nil
+    }
+}
