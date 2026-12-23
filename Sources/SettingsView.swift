@@ -125,7 +125,8 @@ struct SettingsView: View {
                     
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Extra JSON Body Fields (Optional)").font(.caption).foregroundColor(.secondary)
-                        TextField("{"seed": 42}", text: activeBinding.customExtraJSON)
+                        TextField(#"{"seed": 42}"#, text: activeBinding.customExtraJSON)
+
                             .textInputAutocapitalization(.never)
                             .font(.system(.footnote, design: .monospaced))
                     }
