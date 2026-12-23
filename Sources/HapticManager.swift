@@ -75,7 +75,7 @@ final class HapticManager {
             }
             return nil
         } else {
-            let patterns [
+            let patterns = [
                 #"(?i)(?:correct\s*(?:option|answer)|answer|option)\s*(?:is|:|-|\s)*[\(\[\*]*([A-D])[\)\]\*\.]*"#,
                 #"(?i)^\s*[\(\[\*]*([A-D])[\)\]\.\:\s]*$"#,
                 #"\b([A-D])\b"#
