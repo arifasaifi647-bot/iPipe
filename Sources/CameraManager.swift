@@ -344,9 +344,11 @@ final class CameraManager: NSObject, ObservableObject, AVCapturePhotoCaptureDele
         }
     }
     
-    private func mergeImagesVertically(images: [UIImage]) -> UIImage? {
-        if images.count == 1 { return images[0] }
-        let targetWidth = images.map { $0.size.width }.max() ?? 1080
+        private func mergeImagesVertically(images: [UIImage]) -> UIImage? {
+        guard !images.isEmpty else { return nil }
+        
+        // 3024px की जगह width को 1080px पर fix करें (ताकि 3 फ़ोटो merge होकर भी height ~4000px रहे)
+        let targetWidth: CGFloat = 1080.0
         var scaledHeights: [CGFloat] = []
         var totalHeight: CGFloat = 0
         
@@ -370,6 +372,7 @@ final class CameraManager: NSObject, ObservableObject, AVCapturePhotoCaptureDele
             }
         }
     }
+
 }
 
 extension UIImage {
