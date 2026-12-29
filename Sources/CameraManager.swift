@@ -216,12 +216,6 @@ final class CameraManager: NSObject, ObservableObject, AVCapturePhotoCaptureDele
         activeSlot = slot
         stage = .capturing
         
-        if slot == .volumeUp {
-            HapticManager.shared.triggerSinglePulse(intensity: .light)
-        } else {
-            HapticManager.shared.triggerDoubleConfirmPulse(intensity: .light)
-        }
-        
         countdownTimer?.invalidate()
         countdownTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] t in
             guard let self = self else { return }
@@ -257,9 +251,11 @@ final class CameraManager: NSObject, ObservableObject, AVCapturePhotoCaptureDele
             if self.stage == .capturing {
                 self.capturedImages.append(fixed)
                 self.capturedCount = self.capturedImages.count
+                HapticManager.shared.triggerSinglePulse(intensity: .heavy) // <-- Yeh line jodein
             }
         }
     }
+
     
     private func finishCaptureAndRunPipeline() {
         countdownTimer?.invalidate()
