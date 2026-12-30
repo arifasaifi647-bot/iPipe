@@ -143,8 +143,10 @@ final class APIService {
             }
             
             if let extracted = self.extractTextFromResponse(data: data), !extracted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.saveResponseToFile(text: extracted, model: config.modelName)
                 completion(.success(extracted))
             } else {
+
                 let raw = String(data: data, encoding: .utf8) ?? "Unparseable response"
                 completion(.failure(NSError(domain: "iPipeAPI", code: -3, userInfo: [NSLocalizedDescriptionKey: raw])))
             }
@@ -249,6 +251,8 @@ final class APIService {
                 completion(.failure(NSError(domain: "iPipeAPI", code: -4, userInfo: [NSLocalizedDescriptionKey: raw])))
                 return
             }
+
+            self.saveResponseToFile(text: text, model: config.modelName)
             completion(.success(text))
         }.resume()
     }
@@ -275,4 +279,27 @@ final class APIService {
         }
         return nil
     }
+        
+    private func saveResponseToFile(text: String, model: String) {
+        guard let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let fileURL = documentsDirectory.appendingPathComponent("api_responses.txt")
+        
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let timestamp = formatter.string(from: Date())
+        let entry = "[\(timestamp)] (\(model))\n\(text)\n----------------------------------------\n"
+        
+        if let data = entry.data(using: .utf8) {
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                if let fileHandle = try? FileHandle(forWritingTo: fileURL) {
+                    fileHandle.seekToEndOfFile()
+                    fileHandle.write(data)
+                    fileHandle.closeFile()
+                }
+            } else {
+                try? data.write(to: fileURL, options: .atomic)
+            }
+        }
+    }
+
 }
