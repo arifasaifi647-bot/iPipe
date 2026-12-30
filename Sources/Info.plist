@@ -20,6 +20,11 @@
 	<string>3</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+		<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+
 	<key>NSCameraUsageDescription</key>
 	<string>iPipe requires high-resolution camera access to capture and merge photos.</string>
 	<key>NSMicrophoneUsageDescription</key>
